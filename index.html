@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#070b17" />
+    <meta
+      name="description"
+      content="我见奇旅 · 配队模拟器 —— 《崩坏：星穹铁道》玩家自制的六队配队工具：勾选持有角色、设定星魂与光锥叠影、按本期规则校验阵容，一键生成分享链接与阵容图。"
+    />
+    <!-- 可选：把角色名册放到独立的 CDN / 对象存储时，在这里写完整 URL（优先级高于 VITE_ROSTER_URL，默认请求同源 /roster.json） -->
+    <!-- <meta name="roster-url" content="https://your-cdn.example.com/hsr/roster.json" /> -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>我见奇旅 · 配队模拟器</title>
+    <style>
+      html, body { margin: 0; background: #05070f; color: #f1eee6; }
+      .boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; }
+      .boot-star { width: 44px; height: 44px; background: linear-gradient(180deg, #fff3da, #c79852); clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); animation: boot-float 1.8s ease-in-out infinite; }
+      .boot-title { font-family: "Songti SC", "SimSun", serif; font-size: 22px; font-weight: 700; letter-spacing: .24em; color: #e9cf9f; padding-left: .24em; }
+      .boot-sub { font-size: 11px; letter-spacing: .16em; color: #7f89a3; }
+      @keyframes boot-float { 0%, 100% { transform: translateY(0) scale(1); opacity: .9; } 50% { transform: translateY(-4px) scale(1.04); opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { .boot-star { animation: none; } }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div class="boot" role="status" aria-live="polite">
+        <div class="boot-star" aria-hidden="true"></div>
+        <div class="boot-title">我见奇旅</div>
+        <div class="boot-sub">正在展开星图…</div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

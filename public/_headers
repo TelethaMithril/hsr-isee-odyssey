@@ -1,0 +1,22 @@
+# Cloudflare Pages 缓存与安全响应头（构建时由 Vite 原样复制到 dist/）
+# 带哈希的构建产物可以永久强缓存
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# 入口与在线名册不走长缓存，保证每次部署 / 更新名册后立刻生效
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/roster.json
+  Cache-Control: no-cache
+
+# 头像 / 字体 / 帕姆 / 识别模板：文件名固定，更新后允许一天内自动换新
+/avatars/*
+  Cache-Control: public, max-age=86400
+/fonts/*
+  Cache-Control: public, max-age=604800
+/pam/*
+  Cache-Control: public, max-age=604800
+/recog/*
+  Cache-Control: public, max-age=604800
