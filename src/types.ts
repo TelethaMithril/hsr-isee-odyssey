@@ -2,6 +2,10 @@
 export const BASE_PATHS = ['毁灭', '巡猎', '智识', '同谐', '虚无', '存护', '丰饶', '记忆', '欢愉', '终末'] as const
 export const BASE_ELEMENTS = ['物理', '火', '冰', '雷', '风', '量子', '虚数'] as const
 
+/** 配队定位三分类（不是命途）：每个内置角色只有一个定位；缺数据时用空数组表示 */
+export const ROLE_TAGS = ['输出', '辅助', '生存'] as const
+export type RoleTag = (typeof ROLE_TAGS)[number]
+
 /** 命途 / 属性名称在运行时由名册决定，类型放宽为 string，具体列表见 data/characters.ts 的 PATHS / ELEMENTS */
 export type PathName = string
 export type ElementName = string
@@ -72,6 +76,18 @@ export interface Plan {
 }
 
 export const SCHEMA = 4
-export const TEAM_COUNT = 6
+export const TEAM_COUNT = 8
 export const TEAM_SIZE = 4
 export const SLOTS = TEAM_COUNT * TEAM_SIZE
+/** 星途进度：已上阵达到 24 位即可发车；仍可继续编入到 32 位。 */
+export const DEPARTURE_AT = 24
+/** 24 位起获得首次吉星赐福，之后每额外编入 4 位 +1，32 位封顶 3 次。 */
+export const BLESSING_START = 24
+export const BLESSING_STEP = 4
+export const MAX_BLESSINGS = 1 + Math.floor((SLOTS - BLESSING_START) / BLESSING_STEP)
+
+/** 已上阵人数对应的吉星赐福次数：24–27 位 1 次，28–31 位 2 次，32 位 3 次（未满 24 位为 0 次）。 */
+export function blessingCountAt(fielded: number): number {
+  if (fielded < BLESSING_START) return 0
+  return Math.min(MAX_BLESSINGS, 1 + Math.floor((fielded - BLESSING_START) / BLESSING_STEP))
+}

@@ -7,6 +7,7 @@ import { isNarrow } from '../composables/useViewport'
 import { markImgBroken } from '../lib/img'
 import { banHit, isAssist, isTrial } from '../lib/rules'
 import { exportTeamsImage } from '../lib/exportImage'
+import { SLOTS, TEAM_COUNT, TEAM_SIZE } from '../types'
 import {
   clearAllTeams,
   openAssistPicker,
@@ -71,7 +72,7 @@ async function onExportImage() {
   exporting.value = true
   try {
     await exportTeamsImage(state)
-    toast('六队阵容图已导出', 'ok')
+    toast(`已导出 ${TEAM_COUNT} 队阵容图`, 'ok')
   } catch (err) {
     toast(`阵容图生成失败：${(err as Error)?.message || err}`, 'error')
   } finally {
@@ -84,8 +85,8 @@ async function onExportImage() {
   <section class="panel teams-panel">
     <header class="panel-head">
       <div>
-        <div class="eyebrow">FORMATION · 6 TEAMS × 4</div>
-        <h2 class="panel-h2">阵容编排<span class="h2-count">24</span></h2>
+        <div class="eyebrow">FORMATION · {{ TEAM_COUNT }} TEAMS × {{ TEAM_SIZE }}</div>
+        <h2 class="panel-h2">阵容编排<span class="h2-count">{{ SLOTS }}</span></h2>
       </div>
       <p class="panel-note d-only">每队 4 人 · 点击已上阵角色调整星魂与光锥</p>
     </header>
@@ -143,7 +144,7 @@ async function onExportImage() {
     </div>
 
     <div class="teams-grid">
-      <TeamCard v-for="ti in 6" :key="ti" :ti="ti - 1" />
+      <TeamCard v-for="ti in TEAM_COUNT" :key="ti" :ti="ti - 1" />
     </div>
 
     <div v-if="dragState.active" class="drag-banner">
@@ -376,7 +377,7 @@ async function onExportImage() {
   background: rgba(255, 125, 140, 0.14);
 }
 
-/* 六队 */
+/* 八队 */
 .teams-grid {
   margin-top: 12px;
   display: grid;

@@ -7,6 +7,16 @@ import { isNarrow } from './composables/useViewport'
 import { downloadConfigJson } from './lib/download'
 import { totalFielded, usableCount, violationsOf } from './lib/rules'
 import { decodeSharePayload, shareCodeFromHash } from './lib/storage'
+import {
+  BLESSING_START,
+  BLESSING_STEP,
+  blessingCountAt,
+  DEPARTURE_AT,
+  MAX_BLESSINGS,
+  SLOTS,
+  TEAM_COUNT,
+  TEAM_SIZE,
+} from './types'
 import { importConfigJson, importShareData, refreshRosterAndState, resetAll, state, ui } from './store'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import DragGhost from './components/DragGhost.vue'
@@ -31,13 +41,29 @@ const moreWrap = ref<HTMLElement | null>(null)
 const fielded = computed(() => totalFielded(state))
 const usable = computed(() => usableCount(state))
 const violations = computed(() => violationsOf(state).length)
-/** 星途进度：以「已上阵 / 24」为列车长帕姆的位置，0–100（CSS 用百分比） */
-const progressPct = computed(() => Math.max(0, Math.min(100, (fielded.value / 24) * 100)))
-const completeTeams = computed(() => state.teams.filter((t) => t.length === 4).length)
-/** 是否已全部满编（六队各有 4 人）；比总人数更严格，避免同一角色被重复计入时误判 */
-const allReady = computed(() => state.teams.length >= 6 && state.teams.every((t) => t.length >= 4))
-/** 还差几个乘客（按「满编所需人数」计算，0 = 满编发车） */
-const remaining = computed(() => Math.max(0, 24 - fielded.value))
+/** 星途进度：以「已上阵 / 32」为列车长帕姆的位置，0–100（CSS 用百分比） */
+const progressPct = computed(() => Math.max(0, Math.min(100, (fielded.value / SLOTS) * 100)))
+const completeTeams = computed(() => state.teams.filter((t) => t.length === TEAM_SIZE).length)
+/** 已上阵达到 24 位即可发车；八队仍可继续编到 32 位。 */
+const canDepart = computed(() => fielded.value >= DEPARTURE_AT)
+/** 距离可发车还差几个乘客（达到 24 位后为 0）。 */
+const remaining = computed(() => Math.max(0, DEPARTURE_AT - fielded.value))
+/** 吉星赐福次数：24–27 位 1 次，28–31 位 2 次，32 位 3 次；未满 24 位为 0 次。 */
+const blessingCount = computed(() => blessingCountAt(fielded.value))
+/** 下一次提升赐福次数的上阵人数；已达上限时为 null。 */
+const nextBlessingAt = computed<number | null>(() =>
+  blessingCount.value >= MAX_BLESSINGS ? null : BLESSING_START + blessingCount.value * BLESSING_STEP,
+)
+const nextBlessingGap = computed(() =>
+  nextBlessingAt.value === null ? 0 : Math.max(0, nextBlessingAt.value - fielded.value),
+)
+/** 帕姆气泡里的赐福提示：当前档位与下一档，不再在轨道上单独放数字标记。 */
+const blessingHint = computed(() => {
+  if (!canDepart.value) return `达到 ${BLESSING_START} 位可获第 1 次吉星赐福`
+  if (nextBlessingAt.value === null) return `${MAX_BLESSINGS} 次吉星赐福已全部获得`
+  return `已获 ${blessingCount.value} 次吉星赐福 · 再编入 ${nextBlessingGap.value} 位可获第 ${blessingCount.value + 1} 次`
+})
+const pamSpeech = computed(() => `${pamLine.value} ${blessingHint.value}`)
 
 /** 帕姆在进度条上的落点：在 0–100 之间留一点边距，避免帕姆压到两端文字 */
 const pamLeft = computed(() => {
@@ -50,9 +76,9 @@ watch(fielded, (v, old) => {
   if (v !== old) hopTick.value++
 })
 
-/** 帕姆的表情状态：满编 = 欢呼发车；差 1–4 人 = 期待（挥手）；差距更大 = 平静 */
+/** 帕姆的表情状态：达到 24 位可发车 = 欢呼；距发车线 1–4 人 = 期待（挥手）；差距更大 = 平静 */
 const pamMood = computed<'ready' | 'waiting' | 'idle'>(() => {
-  if (allReady.value) return 'ready'
+  if (canDepart.value) return 'ready'
   return remaining.value <= 4 ? 'waiting' : 'idle'
 })
 const PAM_SRC: Record<'ready' | 'waiting' | 'idle', string> = {
@@ -60,9 +86,9 @@ const PAM_SRC: Record<'ready' | 'waiting' | 'idle', string> = {
   waiting: '/pam/pam-waiting.png',
   idle: '/pam/pam-idle.png',
 }
-/** 帕姆的台词：满编 → 星穹列车准备发车帕！；否则 → 还有 N 位乘客即将发车帕 */
+/** 帕姆的台词：达到 24 位可发车 → 星穹列车准备发车帕！；否则 → 还有 N 位乘客即可发车帕 */
 const pamLine = computed(() =>
-  allReady.value ? '星穹列车准备发车帕！' : `还有 ${remaining.value} 位乘客即将发车帕`,
+  canDepart.value ? '星穹列车准备发车帕！' : `还有 ${remaining.value} 位乘客即可发车帕`,
 )
 
 /** 台词气泡跟着帕姆走；靠近轨道两端时会超出容器，这里计算需要往内推的像素（负值向左、正值向右）和尾巴对齐位置 */
@@ -78,22 +104,20 @@ function placeBubble() {
   const mover = rail.querySelector('.jp-pam-move') as HTMLElement | null
   if (!mover) return
   const railRect = rail.getBoundingClientRect()
+  // 吉星赐福与其它统计同组后，轨道独占进度区；气泡只需以轨道宽度为边界避让。
   // 帕姆中心的「静止」位置：left 过渡中位置会暂时不准，所以按目标 left 百分比换算，气泡与帕姆同一时刻出发同一个曲线
   const pct = parseFloat(mover.style.left) || 0
   const center = (railRect.width * pct) / 100
   const bw = bubble.offsetWidth
-  const pad = 4 // 气泡距轨道两端的最小留白，避免贴到面板边缘被裁
-  const maxShift = Math.max(0, railRect.width - bw - pad * 2)
-  // 气泡基准：中心对齐帕姆（CSS 里 translateX(-50%)）；越界时再额外推回轨道内
-  let shift = 0
+  // 气泡几乎占满整行时，不再强制留 4px 额外左右边距，否则会被挤出轨道区域。
+  const pad = Math.min(4, Math.max(0, (railRect.width - bw) / 2))
+  // 气泡基准：中心对齐帕姆（CSS 里 translateX(-50%)）；越界时再额外推回轨道内。
   const left0 = center - bw / 2
-  if (left0 < pad) shift = pad - left0
-  else if (left0 + bw > railRect.width - pad) shift = railRect.width - pad - (left0 + bw)
-  shift = Math.max(-bw / 2, Math.min(maxShift, shift))
+  const targetLeft = Math.min(Math.max(left0, pad), Math.max(pad, railRect.width - bw - pad))
+  const shift = targetLeft - left0
   bubbleShift.value = Math.round(shift) + 'px'
   // 小尾巴指向帕姆：在气泡内的位置 = 帕姆中心相对气泡左边的距离（夹在圆角内）
-  const bubbleLeft = left0 + shift
-  const tailPx = Math.max(16, Math.min(bw - 16, center - bubbleLeft))
+  const tailPx = Math.max(16, Math.min(bw - 16, center - targetLeft))
   bubbleTailX.value = tailPx.toFixed(1) + 'px'
 }
 
@@ -103,7 +127,7 @@ function scheduleBubble() {
   window.clearTimeout(bubbleTimer)
   bubbleTimer = window.setTimeout(placeBubble, 0)
 }
-watch([pamLeft, pamLine, hopTick, isNarrow], () => scheduleBubble())
+watch([pamLeft, pamSpeech, hopTick, isNarrow], () => scheduleBubble())
 
 let resizeObs: ResizeObserver | null = null
 
@@ -167,7 +191,7 @@ async function handleIncomingShare() {
   const m = d.state.mode
   const lines = [
     `· ${Object.keys(d.state.owned).length} 名持有角色`,
-    `· ${totalFielded(d.state)} 名已上阵（六队阵容）`,
+    `· ${totalFielded(d.state)} 名已上阵（八队阵容）`,
   ]
   const bits: string[] = []
   if (m.banEle || m.banPath) {
@@ -329,7 +353,7 @@ onBeforeUnmount(() => {
               <i class="more-sep"></i>
               <button class="more-item danger" type="button" role="menuitem" @click="onResetClick">
                 <UiIcon name="reset" :size="15" />
-                <span><b>重置为默认</b><small>恢复默认持有、六队与本期规则</small></span>
+                <span><b>重置为默认</b><small>恢复默认持有、八队与本期规则</small></span>
               </button>
             </div>
           </Transition>
@@ -348,12 +372,12 @@ onBeforeUnmount(() => {
       </div>
       <div class="journey-stats">
         <div class="jstat">
-          <div class="jstat-val">{{ usable }}<span>/ 24</span></div>
+          <div class="jstat-val">{{ usable }}<span>/ {{ SLOTS }}</span></div>
           <div class="jstat-lab">可使用角色</div>
         </div>
         <i class="jsep"></i>
         <div class="jstat">
-          <div class="jstat-val">{{ fielded }}<span>/ 24</span></div>
+          <div class="jstat-val">{{ fielded }}<span>/ {{ SLOTS }}</span></div>
           <div class="jstat-lab">已上阵</div>
         </div>
         <i class="jsep"></i>
@@ -363,33 +387,45 @@ onBeforeUnmount(() => {
         </div>
         <i class="jsep"></i>
         <div class="jstat">
-          <div class="jstat-val">{{ completeTeams }}<span>/ 6</span></div>
+          <div class="jstat-val">{{ completeTeams }}<span>/ {{ TEAM_COUNT }}</span></div>
           <div class="jstat-lab">满编队伍</div>
+        </div>
+        <i class="jsep"></i>
+        <div
+          class="jstat jp-blessing"
+          role="group"
+          :aria-label="`吉星赐福 ${blessingCount} / ${MAX_BLESSINGS} 次`"
+          :title="`已上阵 ${fielded} 位：当前拥有 ${blessingCount} / ${MAX_BLESSINGS} 次吉星赐福`"
+        >
+          <div class="jstat-val jp-blessing-val">{{ blessingCount }}<span>/ {{ MAX_BLESSINGS }}</span></div>
+          <div class="jstat-lab">吉星赐福</div>
         </div>
       </div>
       <div class="journey-progress">
-        <div ref="railEl" class="jp-rail">
-          <i class="jp-fill" :style="{ width: progressPct + '%' }"></i>
-          <span class="jp-ties" aria-hidden="true"></span>
-          <span class="jp-flag start" aria-hidden="true">出发</span>
-          <span class="jp-flag end" aria-hidden="true">群星</span>
-          <div
-            class="jp-pam-move"
-            :style="{ left: pamLeft }"
-          >
-            <div
-              class="jp-pam"
-              :class="`mood-${pamMood}`"
-              :key="hopTick"
-              :title="pamLine"
-            >
-              <img :src="PAM_SRC[pamMood]" :alt="'列车长帕姆'" draggable="false" />
-              <span v-if="allReady" class="jp-pam-stars" aria-hidden="true">✦ ✦</span>
+        <div class="jp-route">
+          <div ref="railEl" class="jp-rail">
+            <i class="jp-fill" :style="{ width: progressPct + '%' }"></i>
+            <span class="jp-ties" aria-hidden="true"></span>
+            <span class="jp-flag start" aria-hidden="true">出发</span>
+            <span class="jp-flag end" aria-hidden="true">群星</span>
+            <div class="jp-pam-move" :style="{ left: pamLeft }">
+              <div
+                class="jp-pam"
+                :class="`mood-${pamMood}`"
+                :key="hopTick"
+                :title="pamSpeech"
+              >
+                <img :src="PAM_SRC[pamMood]" :alt="'列车长帕姆'" draggable="false" />
+                <span v-if="canDepart" class="jp-pam-stars" aria-hidden="true">✦ ✦</span>
+              </div>
+              <p ref="bubbleEl" class="jp-bubble" :class="`mood-${pamMood}`" :style="{ '--tail-x': bubbleTailX, '--bubble-shift': bubbleShift }" role="status" aria-live="polite">
+                <span class="jp-bubble-who">帕姆</span>
+                <span class="jp-bubble-text">
+                  <span class="jp-bubble-main">{{ pamLine }}</span>
+                  <span class="jp-bubble-blessing"><i aria-hidden="true">✦</i><span>{{ blessingHint }}</span></span>
+                </span>
+              </p>
             </div>
-            <p ref="bubbleEl" class="jp-bubble" :class="`mood-${pamMood}`" :style="{ '--tail-x': bubbleTailX, '--bubble-shift': bubbleShift }" role="status" aria-live="polite">
-              <span class="jp-bubble-who">帕姆</span>
-              <span class="jp-bubble-text">{{ pamLine }}</span>
-            </p>
           </div>
         </div>
       </div>
@@ -418,7 +454,7 @@ onBeforeUnmount(() => {
       >
         <span class="m-tab-icon"><UiIcon name="spark" :size="14" /></span>
         阵容编排
-        <span class="m-tab-badge" :class="{ alarm: violations > 0 }">{{ fielded }}/24</span>
+        <span class="m-tab-badge" :class="{ alarm: violations > 0 }">{{ fielded }}/{{ SLOTS }}</span>
       </button>
     </div>
 
@@ -781,14 +817,19 @@ onBeforeUnmount(() => {
 .journey-progress {
   flex: 1;
   min-width: 180px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+}
+.jp-blessing-val {
+  white-space: nowrap;
+}
+.jp-route {
+  position: relative;
+  flex: 1;
+  min-width: 0;
 }
 .jp-rail {
   position: relative;
-  /* 上方给出发/群星小标；轨道中线在 30px；下方留出气泡(顶上距中线 30px)的完整高度，避免被 .journey 的 overflow 裁切 */
-  height: 86px;
+  /* 轨道中线在 30px；下方留足两行帕姆气泡的高度，避免被 .journey 的 overflow 裁切 */
+  height: 118px;
 }
 /* 轨道底色：暗色底 + 两条极细的钢轨 */
 .jp-rail::before,
@@ -886,7 +927,7 @@ onBeforeUnmount(() => {
   filter: blur(1.5px);
   z-index: -1;
 }
-/* 满编发车时帕姆更兴奋：轻微跳动 + 金色光晕 */
+/* 达到 24 位可发车时帕姆更兴奋：轻微跳动 + 金色光晕 */
 .jp-pam.mood-ready::after {
   width: 42px;
   background: radial-gradient(closest-side, rgba(255, 224, 150, 0.75), transparent 70%);
@@ -944,22 +985,21 @@ onBeforeUnmount(() => {
   color: var(--gold-dim);
   transform: translateY(-50%) translateY(-13px);
 }
-/* 台词气泡：挂在帕姆下方，随帕姆一起移动；小尾巴朝上指向帕姆 */
+/* 台词气泡：第一行是发车状态，第二行把本次档位与下一次赐福提示融进帕姆的话里。 */
 .jp-bubble {
   position: absolute;
   left: 0;
   top: 30px;
   /* 以帕姆所在的定位点为基准：先平移自身一半宽度，再由 --bubble-shift 做边界避让的额外位移 */
   transform: translateX(calc(-50% + var(--bubble-shift, 0px)));
-  /* 宽度上限：轨道本身（负数宽度基准）或 220px 取小——窄屏时两条文字也能完整放下 */
   width: max-content;
-  max-width: min(220px, calc(100vw - 120px));
-  white-space: nowrap;
+  max-width: min(330px, calc(100vw - 58px));
+  white-space: normal;
   transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 7px;
-  padding: 4px 11px 4px 6px;
+  padding: 6px 11px 6px 6px;
   border-radius: 12px;
   border: 1px solid rgba(232, 197, 134, 0.28);
   background: rgba(10, 16, 32, 0.82);
@@ -967,7 +1007,6 @@ onBeforeUnmount(() => {
   font-size: 12px;
   line-height: 1.5;
   color: #ccd4e6;
-  white-space: nowrap;
 }
 .jp-bubble::before {
   content: '';
@@ -983,16 +1022,42 @@ onBeforeUnmount(() => {
 }
 .jp-bubble-text {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
-.jp-bubble-text {
+.jp-bubble-main {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.jp-bubble-blessing {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  color: #c5b284;
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: 1.5;
+  text-shadow: none;
+}
+.jp-bubble-blessing > span:last-child {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  /* 更窄的屏幕仍要换行时，让两行更均衡，避免只剩一个孤字。 */
+  text-wrap: balance;
+}
+.jp-bubble-blessing i {
+  flex: none;
+  margin-top: 1px;
+  font-style: normal;
+  font-size: 9px;
+  line-height: 1.45;
+  color: #f2ce80;
+  text-shadow: 0 0 8px rgba(255, 214, 130, 0.45);
 }
 .jp-bubble-who {
   flex: none;
+  margin-top: 1px;
   padding: 1px 6px;
   border-radius: 999px;
   font-size: 10px;
@@ -1013,12 +1078,15 @@ onBeforeUnmount(() => {
   border-left-color: rgba(255, 224, 150, 0.65);
   border-top-color: rgba(255, 224, 150, 0.65);
 }
-.jp-bubble.mood-ready .jp-bubble-text {
+.jp-bubble.mood-ready .jp-bubble-main {
   font-weight: 700;
   color: var(--gold-bright);
   text-shadow: 0 0 12px rgba(255, 214, 130, 0.5);
 }
-/* 满编时帕姆头顶飘两枚小星 */
+.jp-bubble.mood-ready .jp-bubble-blessing {
+  color: #e8cf9a;
+}
+/* 可发车后帕姆头顶飘两枚小星 */
 .jp-pam-stars {
   position: absolute;
   left: 50%;
@@ -1188,11 +1256,13 @@ onBeforeUnmount(() => {
     height: 40px;
   }
   .jp-bubble {
+    /* 小屏气泡略微上提；与上方统计行仍留有间距，并停在轨道底边之内。 */
+    top: 26px;
     font-size: 11.5px;
-    padding: 3px 9px 3px 5px;
+    padding: 5px 9px 5px 5px;
   }
-  .jp-bubble-text {
-    white-space: nowrap;
+  .jp-bubble-blessing {
+    font-size: 10px;
   }
 }
 @media (max-width: 980px) {
@@ -1383,6 +1453,26 @@ onBeforeUnmount(() => {
     right: 0;
     left: auto;
     top: calc(100% + 6px);
+  }
+  /* 窄屏上让五项统计（含吉星赐福）独占一行：标题在上，后续的进度轨道仍在下一行。
+     不把统计挤在轨道旁，五栏和四条竖线都能保持可读。 */
+  .journey-title {
+    padding-right: 0;
+    border-right: 0;
+  }
+  .journey-stats {
+    flex: 1 1 100%;
+    gap: 4px;
+  }
+  .journey-stats > .jstat {
+    /* 以自然内容宽为基准，只把多余空间平均分给五栏，数字和标签不会被压到溢出。 */
+    flex: 1 1 auto;
+  }
+}
+@media (max-width: 360px) {
+  .journey-stats {
+    /* 320px 时两项数字都会变成两位数（如 24/32）；把间隔再收 1px，五个标签仍能完整显示。 */
+    gap: 2px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

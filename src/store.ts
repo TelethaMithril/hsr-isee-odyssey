@@ -19,6 +19,7 @@ import {
 } from './lib/rules'
 import { defaultOwned, defaultState, normalizeState } from './lib/state'
 import { decodeSharePayload, encodeSharePayload, loadPlans, loadState, savePlans, saveState } from './lib/storage'
+import { TEAM_COUNT } from './types'
 import type { AppState, EiTarget, ElementName, PathName, Plan } from './types'
 
 export const state = reactive<AppState>(loadState())
@@ -362,12 +363,12 @@ export async function clearAllTeams() {
   const ok = await askConfirm({
     eyebrow: 'CLEAR FORMATION',
     title: '清空全部队伍',
-    message: '将撤下六支队伍中的全部角色，但会保留持有、星魂叠影与本期规则。确定继续吗？',
-    confirmText: '清空六队',
+    message: `将撤下 ${TEAM_COUNT} 支队伍中的全部角色，但会保留持有、星魂叠影与本期规则。确定继续吗？`,
+    confirmText: `清空 ${TEAM_COUNT} 队`,
     danger: true,
   })
   if (!ok) return
-  state.teams = Array.from({ length: 6 }, () => [] as number[])
+  state.teams = Array.from({ length: TEAM_COUNT }, () => [] as number[])
   toast('已清空全部队伍')
 }
 
@@ -569,7 +570,7 @@ export async function loadPlan(index: number): Promise<boolean> {
   const ok = await askConfirm({
     eyebrow: 'LOAD PLAN',
     title: '载入方案',
-    message: `载入「${p.name}」会覆盖当前的角色持有、本期规则与六队阵容，确定吗？`,
+    message: `载入「${p.name}」会覆盖当前的角色持有、本期规则与 ${TEAM_COUNT} 队阵容，确定吗？`,
     confirmText: '载入',
   })
   if (!ok) return false
@@ -626,7 +627,7 @@ export async function resetAll() {
   const ok = await askConfirm({
     eyebrow: 'RESET ALL',
     title: '重置全部配置',
-    message: '将恢复默认配置（四星、常驻、开拓者与当期试用默认拥有，星魂与光锥叠影均为 0+0；助战默认 6+5；5.0 本期规则），并清空六队阵容。已保存的方案不会被删除。确定重置吗？',
+    message: `将恢复默认配置（四星、常驻、开拓者与当期试用默认拥有，星魂与光锥叠影均为 0+0；助战默认 6+5；5.0 本期规则），并清空 ${TEAM_COUNT} 队阵容。已保存的方案不会被删除。确定重置吗？`,
     confirmText: '确认重置',
     danger: true,
   })

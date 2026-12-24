@@ -2,10 +2,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { askConfirm } from '../composables/useFeedback'
 import { CHARACTERS, ELEMENT_COLORS, PATH_COLORS } from '../data/characters'
+import { roleTagsOf } from '../data/roleTags'
 import { OcrCancelledError, recognizeScreenshot } from '../lib/ocr'
 import type { OcrCardResult } from '../lib/ocr'
 import { applyOcrImport, state, ui } from '../store'
-import type { Character } from '../types'
+import { ROLE_TAGS, type Character, type RoleTag } from '../types'
 import BaseModal from './BaseModal.vue'
 import UiIcon from './UiIcon.vue'
 
@@ -31,6 +32,7 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const pickInput = ref<HTMLInputElement | null>(null)
 const pickIndex = ref<number | null>(null)
 const pickQuery = ref('')
+const pickRole = ref<RoleTag | ''>('')
 const progress = reactive({ done: 0, total: 0, text: '' })
 
 let keySeq = 0
@@ -78,11 +80,24 @@ const pickSubtitle = computed(() => {
 })
 const pickList = computed(() => {
   const q = pickQuery.value.trim().toLowerCase()
-  return CHARACTERS.filter((c) => !q || c.name.toLowerCase().includes(q)).sort(
+  const role = pickRole.value
+  return CHARACTERS.filter(
+    (c) => (!q || c.name.toLowerCase().includes(q)) && (!role || roleTagsOf(c.id).includes(role)),
+  ).sort(
     (a, b) =>
       Number(!!state.owned[b.id]) - Number(!!state.owned[a.id]) || b.rarity - a.rarity || a.id - b.id,
   )
 })
+const hasPickFilter = computed(() => !!(pickQuery.value.trim() || pickRole.value))
+
+function togglePickRole(role: RoleTag) {
+  pickRole.value = pickRole.value === role ? '' : role
+}
+
+function resetPickFilters() {
+  pickQuery.value = ''
+  pickRole.value = ''
+}
 
 function badgeOf(it: OcrItem): { t: string; k: string } {
   if (it.manual) return { t: '手动指定', k: 'manual' }
@@ -128,6 +143,7 @@ function resetAll() {
   note.value = ''
   pickIndex.value = null
   pickQuery.value = ''
+  pickRole.value = ''
   progress.done = 0
   progress.total = 0
   progress.text = ''
@@ -312,6 +328,7 @@ function openPick(i: number) {
   if (busy.value) return
   pickIndex.value = i
   pickQuery.value = ''
+  pickRole.value = ''
   void nextTick(() => pickInput.value?.focus())
 }
 
@@ -586,6 +603,26 @@ onBeforeUnmount(() => {
       <span class="ocr-search-count">{{ pickList.length }} 名</span>
     </div>
 
+    <div class="ocr-role-row" role="group" aria-label="按定位筛选">
+      <span class="ocr-role-label">定位</span>
+      <div class="ocr-role-chips">
+        <button class="chip" :class="{ on: !pickRole }" type="button" @click="pickRole = ''">全部</button>
+        <button
+          v-for="role in ROLE_TAGS"
+          :key="role"
+          class="chip"
+          :class="{ on: pickRole === role }"
+          type="button"
+          @click="togglePickRole(role)"
+        >
+          {{ role }}
+        </button>
+        <button v-if="hasPickFilter" class="chip ocr-chip-reset" type="button" @click="resetPickFilters">
+          <UiIcon name="reset" :size="11" />清空筛选
+        </button>
+      </div>
+    </div>
+
     <div v-if="pickList.length" class="ocr-pick-grid">
       <button
         v-for="c in pickList"
@@ -612,7 +649,9 @@ onBeforeUnmount(() => {
     <div v-else class="ocr-pick-empty">
       <UiIcon name="search" :size="24" />
       <p>没有符合条件的角色</p>
-      <button v-if="pickQuery" class="btn btn-sm" type="button" @click="pickQuery = ''">清空搜索</button>
+      <button v-if="hasPickFilter" class="btn btn-sm" type="button" @click="resetPickFilters">
+        {{ pickRole ? '清空筛选' : '清空搜索' }}
+      </button>
     </div>
 
     <template #footer>
@@ -1297,6 +1336,37 @@ onBeforeUnmount(() => {
   border-left: 1px solid rgba(255, 255, 255, 0.08);
   white-space: nowrap;
 }
+.ocr-role-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 9px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.ocr-role-label {
+  flex: none;
+  width: 30px;
+  padding-top: 5px;
+  font-size: 11px;
+  color: #8a93aa;
+  letter-spacing: 0.04em;
+}
+.ocr-role-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+.ocr-chip-reset {
+  color: #f3d9a4;
+  border-color: rgba(228, 189, 122, 0.35);
+  background: rgba(228, 189, 122, 0.08);
+  gap: 3px;
+}
 .ocr-pick-grid {
   margin-top: 13px;
   display: grid;
@@ -1452,6 +1522,27 @@ onBeforeUnmount(() => {
   }
   .ocr-search-count {
     display: none;
+  }
+  .ocr-role-row {
+    align-items: center;
+    padding: 8px;
+  }
+  .ocr-role-label {
+    width: 26px;
+    padding-top: 0;
+    font-size: 10.5px;
+  }
+  .ocr-role-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .ocr-role-chips::-webkit-scrollbar {
+    display: none;
+  }
+  .ocr-role-chips .chip {
+    flex: none;
   }
   .ocr-guide {
     padding: 10px 11px;

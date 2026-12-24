@@ -1,5 +1,6 @@
 import { byId } from '../data/characters'
 import type { AppState } from '../types'
+import { SLOTS, TEAM_COUNT, TEAM_SIZE } from '../types'
 import { banHit, eiOf, isAssist, isTrial, modeSummary, totalFielded, usableCount } from './rules'
 
 const SERIF = '"Noto Serif SC", "Noto Serif SC B", "Source Han Serif SC", "Songti SC", "SimSun", serif'
@@ -90,6 +91,7 @@ export async function exportTeamsImage(state: AppState): Promise<void> {
   const PAD = 56
   const GAP = 20
   const COLS = 2
+  const ROWS = Math.ceil(TEAM_COUNT / COLS)
   const W = 1600
   const TW = (W - PAD * 2 - GAP) / COLS
   const TP = 18
@@ -101,7 +103,7 @@ export async function exportTeamsImage(state: AppState): Promise<void> {
   const TOP = 206
   const ROW_GAP = 20
   const FOOT = 88
-  const H = TOP + TH * 3 + ROW_GAP * 2 + FOOT
+  const H = TOP + TH * ROWS + ROW_GAP * (ROWS - 1) + FOOT
   const SC = 2
 
   const cv = document.createElement('canvas')
@@ -161,7 +163,7 @@ export async function exportTeamsImage(state: AppState): Promise<void> {
   titleGrad.addColorStop(1, '#bd9150')
   ctx.fillStyle = titleGrad
   ctx.font = `800 48px ${SERIF}`
-  ctx.fillText('我见奇旅 · 六队阵容', PAD, 132)
+  ctx.fillText(`我见奇旅 · ${TEAM_COUNT} 队阵容`, PAD, 132)
 
   const now = new Date()
   ctx.textAlign = 'right'
@@ -179,7 +181,7 @@ export async function exportTeamsImage(state: AppState): Promise<void> {
   ctx.textAlign = 'left'
   ctx.fillStyle = '#a9b6d8'
   ctx.font = `500 19px ${SANS}`
-  const summary = `${modeSummary(state)}　·　可使用 ${usableCount(state)}/24　·　已上阵 ${totalFielded(state)}/24`
+  const summary = `${modeSummary(state)}　·　可使用 ${usableCount(state)}/${SLOTS}　·　已上阵 ${totalFielded(state)}/${SLOTS}`
   ctx.fillText(summary, PAD, 174)
 
   const line = ctx.createLinearGradient(PAD, 0, W - PAD, 0)
@@ -200,14 +202,14 @@ export async function exportTeamsImage(state: AppState): Promise<void> {
     }),
   )
 
-  /* 六队 */
-  for (let i = 0; i < 6; i++) {
+  /* 八队 */
+  for (let i = 0; i < TEAM_COUNT; i++) {
     const team = state.teams[i] || []
     const col = i % COLS
     const row = Math.floor(i / COLS)
     const x = PAD + col * (TW + GAP)
     const y = TOP + row * (TH + ROW_GAP)
-    const complete = team.length === 4
+    const complete = team.length === TEAM_SIZE
 
     ctx.save()
     rr(ctx, x, y, TW, TH, 18)
@@ -231,9 +233,9 @@ export async function exportTeamsImage(state: AppState): Promise<void> {
     ctx.textAlign = 'right'
     ctx.fillStyle = '#8d9bc0'
     ctx.font = `600 18px ${SANS}`
-    ctx.fillText(`${team.length} / 4`, x + TW - TP, y + TP + 22)
+    ctx.fillText(`${team.length} / ${TEAM_SIZE}`, x + TW - TP, y + TP + 22)
 
-    for (let j = 0; j < 4; j++) {
+    for (let j = 0; j < TEAM_SIZE; j++) {
       const sx = x + TP + j * (AV + SLOT_GAP)
       const sy = y + TP + HEAD + 12
       const id = team[j]
@@ -352,7 +354,7 @@ export async function exportTeamsImage(state: AppState): Promise<void> {
   }
 
   /* 页脚 */
-  const footY = TOP + TH * 3 + ROW_GAP * 2
+  const footY = TOP + TH * ROWS + ROW_GAP * (ROWS - 1)
   ctx.fillStyle = 'rgba(255, 255, 255, 0.06)'
   ctx.fillRect(PAD, footY + 22, W - PAD * 2, 1)
   ctx.textAlign = 'center'
@@ -373,7 +375,7 @@ export async function exportTeamsImage(state: AppState): Promise<void> {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `我见奇旅六队阵容_${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}_${pad2(now.getHours())}${pad2(now.getMinutes())}.png`
+  a.download = `我见奇旅${TEAM_COUNT}队阵容_${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}_${pad2(now.getHours())}${pad2(now.getMinutes())}.png`
   document.body.appendChild(a)
   a.click()
   a.remove()

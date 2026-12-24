@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { CHARACTERS, ELEMENTS, ELEMENT_COLORS, PATHS, PATH_COLORS, byId } from '../data/characters'
+import { roleTagsOf } from '../data/roleTags'
 import { toast } from '../composables/useFeedback'
 import { markImgBroken } from '../lib/img'
 import {
@@ -25,15 +26,15 @@ import {
   state,
   ui,
 } from '../store'
-import type { Character } from '../types'
+import { ROLE_TAGS, type Character, type RoleTag } from '../types'
 import BaseModal from './BaseModal.vue'
 import GlyphIcon from './GlyphIcon.vue'
 import UiIcon from './UiIcon.vue'
 
 const query = ref('')
 const selected = ref<number[]>([])
-/** 弹窗通用筛选：命途 / 属性 / 星级（调整阵容、选择角色、选择助战共用一套） */
-const pickFilters = reactive({ path: '', ele: '', rarity: '' })
+/** 弹窗通用筛选：命途 / 属性 / 星级 / 定位（调整阵容、选择角色、选择助战共用一套） */
+const pickFilters = reactive({ path: '', ele: '', rarity: '', role: '' as RoleTag | '' })
 
 const open = computed(() => ui.picker.open)
 const mode = computed(() => ui.picker.mode)
@@ -48,6 +49,7 @@ watch(
     pickFilters.path = ''
     pickFilters.ele = ''
     pickFilters.rarity = ''
+    pickFilters.role = ''
   },
   { immediate: true },
 )
@@ -90,7 +92,9 @@ const pickerBlockMsg = (c: Character): string => {
   return blockInfo(state, c.id)?.msg ?? ''
 }
 
-const hasPickFilter = computed(() => !!(query.value.trim() || pickFilters.path || pickFilters.ele || pickFilters.rarity))
+const hasPickFilter = computed(
+  () => !!(query.value.trim() || pickFilters.path || pickFilters.ele || pickFilters.rarity || pickFilters.role),
+)
 
 const pool = computed(() => {
   const q = query.value.trim().toLowerCase()
@@ -105,11 +109,12 @@ const pool = computed(() => {
       base = base.filter((c) => !used.has(c.id))
     }
   }
-  // 三个模式统一走同一套筛选（命途 / 属性 / 星级）
+  // 三个模式统一走同一套筛选（命途 / 属性 / 星级 / 定位）
   base = base.filter((c) => {
     if (pickFilters.path && c.path !== pickFilters.path) return false
     if (pickFilters.ele && c.element !== pickFilters.ele) return false
     if (pickFilters.rarity && `${c.rarity}` !== pickFilters.rarity) return false
+    if (pickFilters.role && !roleTagsOf(c.id).includes(pickFilters.role)) return false
     return true
   })
   const sorted = mode.value === 'assist' ? sortForAssist(state, base) : sortForMode(state, base)
@@ -123,10 +128,15 @@ function togglePickFilter(key: 'path' | 'ele' | 'rarity', value: string) {
   pickFilters[key] = pickFilters[key] === value ? '' : value
 }
 
+function togglePickRole(role: RoleTag) {
+  pickFilters.role = pickFilters.role === role ? '' : role
+}
+
 function resetPickFilters() {
   pickFilters.path = ''
   pickFilters.ele = ''
   pickFilters.rarity = ''
+  pickFilters.role = ''
   query.value = ''
 }
 
@@ -268,6 +278,22 @@ function confirmTeam() {
           </button>
           <button class="chip" :class="{ on: pickFilters.rarity === '4' }" type="button" @click="togglePickFilter('rarity', '4')">
             4<span class="mini-star">★</span>
+          </button>
+        </div>
+      </div>
+      <div class="pick-filter-row">
+        <span class="pf-label">定位</span>
+        <div class="pf-chips">
+          <button class="chip" :class="{ on: !pickFilters.role }" type="button" @click="pickFilters.role = ''">全部</button>
+          <button
+            v-for="role in ROLE_TAGS"
+            :key="role"
+            class="chip"
+            :class="{ on: pickFilters.role === role }"
+            type="button"
+            @click="togglePickRole(role)"
+          >
+            {{ role }}
           </button>
           <button v-if="hasPickFilter" class="chip chip-reset" type="button" @click="resetPickFilters">
             <UiIcon name="reset" :size="12" />清空筛选

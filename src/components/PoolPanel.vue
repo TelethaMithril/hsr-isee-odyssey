@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { CHARACTERS, ELEMENTS, PATHS } from '../data/characters'
+import { roleTagsOf } from '../data/roleTags'
 import { fieldedSet, ownedOrTrial, sortForMode } from '../lib/rules'
 import { batchOwn, state, ui } from '../store'
-import type { Character } from '../types'
+import { ROLE_TAGS, type Character, type RoleTag } from '../types'
 import CharacterCard from './CharacterCard.vue'
 import GlyphIcon from './GlyphIcon.vue'
 import UiIcon from './UiIcon.vue'
@@ -13,6 +14,7 @@ const filters = reactive({
   path: '',
   ele: '',
   rarity: '',
+  role: '' as RoleTag | '',
   use: '',
 })
 
@@ -24,6 +26,7 @@ function matches(c: Character) {
   if (filters.path && c.path !== filters.path) return false
   if (filters.ele && c.element !== filters.ele) return false
   if (filters.rarity && `${c.rarity}` !== filters.rarity) return false
+  if (filters.role && !roleTagsOf(c.id).includes(filters.role)) return false
   if (filters.use === 'usable' && !ownedOrTrial(state, c.id)) return false
   if (filters.use === 'unusable' && ownedOrTrial(state, c.id)) return false
   return true
@@ -37,9 +40,9 @@ function refreshBasis() {
   ownedBasis.value = new Set(Object.keys(state.owned).map((k) => +k))
 }
 watch(() => state.owned, refreshBasis)
-watch([() => filters.path, () => filters.ele, () => filters.rarity, () => filters.use], refreshBasis)
+watch([() => filters.path, () => filters.ele, () => filters.rarity, () => filters.role, () => filters.use], refreshBasis)
 
-// 已上阵集合只算一次，传给每张卡片，避免 99 张卡各自遍历六支队伍
+// 已上阵集合只算一次，传给每张卡片，避免 99 张卡各自遍历八支队伍
 const placed = computed(() => fieldedSet(state))
 
 // 排序后的完整名册（不随搜索 / 筛选变化而增删成员），筛选只决定显隐
@@ -51,12 +54,12 @@ const ordered = computed(() => {
 
 const visibleList = computed(() => ordered.value.filter(matches))
 
-const hasFilter = computed(() => !!(q.value.trim() || filters.path || filters.ele || filters.rarity || filters.use))
+const hasFilter = computed(() => !!(q.value.trim() || filters.path || filters.ele || filters.rarity || filters.role || filters.use))
 const ownedCount = computed(() => Object.keys(state.owned).length)
 
 /** 筛选生效的维度数（用来在折叠按钮上提示） */
 const activeFilterCount = computed(
-  () => [q.value.trim(), filters.path, filters.ele, filters.rarity, filters.use].filter(Boolean).length,
+  () => [q.value.trim(), filters.path, filters.ele, filters.rarity, filters.role, filters.use].filter(Boolean).length,
 )
 
 function resetFilters() {
@@ -64,11 +67,15 @@ function resetFilters() {
   filters.path = ''
   filters.ele = ''
   filters.rarity = ''
+  filters.role = ''
   filters.use = ''
 }
 
 function toggle(key: 'path' | 'ele' | 'rarity', value: string) {
   filters[key] = filters[key] === value ? '' : value
+}
+function toggleRole(role: RoleTag) {
+  filters.role = filters.role === role ? '' : role
 }
 </script>
 
@@ -106,7 +113,7 @@ function toggle(key: 'path' | 'ele' | 'rarity', value: string) {
         type="button"
         :aria-expanded="ui.poolFiltersOpen"
         aria-controls="pool-advanced-filters"
-        title="展开命途、属性、星级的高级筛选"
+        title="展开命途、属性、星级、定位的高级筛选"
         @click="ui.poolFiltersOpen = !ui.poolFiltersOpen"
       >
         <UiIcon name="sliders" :size="14" />筛选
@@ -159,6 +166,22 @@ function toggle(key: 'path' | 'ele' | 'rarity', value: string) {
             </button>
             <button class="chip" :class="{ on: filters.rarity === '4' }" type="button" @click="toggle('rarity', '4')">
               4<span class="mini-star">★</span>
+            </button>
+          </div>
+        </div>
+        <div class="fgroup">
+          <span class="fg-label">定位</span>
+          <div class="fg-chips">
+            <button class="chip" :class="{ on: !filters.role }" type="button" @click="filters.role = ''">全部</button>
+            <button
+              v-for="role in ROLE_TAGS"
+              :key="role"
+              class="chip"
+              :class="{ on: filters.role === role }"
+              type="button"
+              @click="toggleRole(role)"
+            >
+              {{ role }}
             </button>
             <span v-if="hasFilter" class="fg-sep" aria-hidden="true"></span>
             <button v-if="hasFilter" class="chip chip-reset" type="button" @click="resetFilters">
