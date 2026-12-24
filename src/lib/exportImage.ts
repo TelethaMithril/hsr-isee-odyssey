@@ -52,6 +52,97 @@ function pad2(n: number) {
   return String(n).padStart(2, '0')
 }
 
+function drawSpark(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
+  const inner = r * 0.24
+  ctx.beginPath()
+  ctx.moveTo(cx, cy - r)
+  ctx.lineTo(cx + inner, cy - inner)
+  ctx.lineTo(cx + r, cy)
+  ctx.lineTo(cx + inner, cy + inner)
+  ctx.lineTo(cx, cy + r)
+  ctx.lineTo(cx - inner, cy + inner)
+  ctx.lineTo(cx - r, cy)
+  ctx.lineTo(cx - inner, cy - inner)
+  ctx.closePath()
+}
+
+/* 导出图没有交互，把页脚署名画成一枚静态的星金徽记，与页面页脚同款。 */
+function authorBadgeMetrics(ctx: CanvasRenderingContext2D, h: number) {
+  const font = `700 15.5px ${SANS}`
+  ctx.save()
+  ctx.font = font
+  const textW = ctx.measureText('@TelethaW').width
+  ctx.restore()
+  const padL = 13
+  const padR = 15
+  const gap = 7
+  const starR = h * 0.255
+  return {
+    w: Math.ceil(padL + padR + gap + starR * 2 + textW),
+    starR,
+    starX: padL + starR,
+    textX: padL + starR * 2 + gap,
+  }
+}
+
+function drawAuthorBadge(ctx: CanvasRenderingContext2D, x: number, y: number, h: number) {
+  const font = `700 15.5px ${SANS}`
+  const { w, starR, starX, textX } = authorBadgeMetrics(ctx, h)
+  const cy = y + h / 2
+
+  ctx.save()
+  // 徽记外缘的一圈淡金辉光。
+  ctx.save()
+  ctx.shadowColor = 'rgba(232, 197, 134, 0.34)'
+  ctx.shadowBlur = 16
+  rr(ctx, x, y, w, h, h / 2)
+  ctx.fillStyle = 'rgba(232, 197, 134, 0.12)'
+  ctx.fill()
+  ctx.restore()
+
+  // 与页面徽记呼应的星金渐变，左上角带一点柔光。
+  ctx.save()
+  rr(ctx, x, y, w, h, h / 2)
+  ctx.clip()
+  const tint = ctx.createLinearGradient(x, y, x + w, y + h)
+  tint.addColorStop(0, 'rgba(255, 234, 186, 0.2)')
+  tint.addColorStop(0.5, 'rgba(232, 197, 134, 0.1)')
+  tint.addColorStop(1, 'rgba(156, 200, 255, 0.085)')
+  ctx.fillStyle = tint
+  ctx.fillRect(x, y, w, h)
+  const gloss = ctx.createLinearGradient(0, y, 0, y + h)
+  gloss.addColorStop(0, 'rgba(255, 247, 225, 0.12)')
+  gloss.addColorStop(0.45, 'rgba(255, 247, 225, 0)')
+  ctx.fillStyle = gloss
+  ctx.fillRect(x, y, w, h)
+  ctx.restore()
+
+  rr(ctx, x, y, w, h, h / 2)
+  ctx.strokeStyle = 'rgba(249, 231, 191, 0.48)'
+  ctx.lineWidth = 1.35
+  ctx.stroke()
+
+  // 四芒星放在徽记最亮的呼吸帧。
+  ctx.save()
+  ctx.shadowColor = 'rgba(249, 213, 145, 0.95)'
+  ctx.shadowBlur = 10
+  drawSpark(ctx, x + starX, cy, starR)
+  ctx.fillStyle = '#f3d596'
+  ctx.fill()
+  ctx.restore()
+
+  const word = ctx.createLinearGradient(x + textX, 0, x + w - 15, 0)
+  word.addColorStop(0, '#ead2a1')
+  word.addColorStop(0.5, '#fff4db')
+  word.addColorStop(1, '#f5dba6')
+  ctx.font = font
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = word
+  ctx.fillText('@TelethaW', x + textX, cy + 0.5)
+  ctx.restore()
+}
+
 function drawStars(ctx: CanvasRenderingContext2D, w: number, h: number) {
   let seed = 20261221
   const rnd = () => {
@@ -102,7 +193,7 @@ export async function exportTeamsImage(state: AppState): Promise<void> {
   const TH = TP * 2 + HEAD + 12 + AV + NAME
   const TOP = 206
   const ROW_GAP = 20
-  const FOOT = 88
+  const FOOT = 108
   const H = TOP + TH * ROWS + ROW_GAP * (ROWS - 1) + FOOT
   const SC = 2
 
@@ -356,14 +447,36 @@ export async function exportTeamsImage(state: AppState): Promise<void> {
   /* 页脚 */
   const footY = TOP + TH * ROWS + ROW_GAP * (ROWS - 1)
   ctx.fillStyle = 'rgba(255, 255, 255, 0.06)'
-  ctx.fillRect(PAD, footY + 22, W - PAD * 2, 1)
-  ctx.textAlign = 'center'
+  ctx.fillRect(PAD, footY + 24, W - PAD * 2, 1)
+
+  // 署名居中排成一行：普通说明文字 → 星金徽记 → 说明文字。
+  const creditFont = `500 15px ${SANS}`
+  const creditBaseline = footY + 60
+  const creditBefore = '由「我见奇旅 · 配队模拟器」生成 · 由b站'
+  const creditAfter = '制作 · 非商业用途 · 角色素材版权归米哈游所有'
+  const badgeH = 30
+  const badgeGap = 10
+  const { w: badgeW } = authorBadgeMetrics(ctx, badgeH)
+  ctx.font = creditFont
+  const beforeW = ctx.measureText(creditBefore).width
+  const afterW = ctx.measureText(creditAfter).width
+  const totalCreditW = beforeW + badgeGap + badgeW + badgeGap + afterW
+  let creditX = Math.round((W - totalCreditW) / 2)
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = '#74809d'
-  ctx.font = `500 15px ${SANS}`
-  ctx.fillText('由「我见奇旅 · 配队模拟器」生成 · 由b站TelethaW制作 · 非商业用途 · 角色素材版权归米哈游所有', W / 2, footY + 58)
+  ctx.fillText(creditBefore, creditX, creditBaseline)
+  creditX += beforeW + badgeGap
+  drawAuthorBadge(ctx, Math.round(creditX), creditBaseline - 21, badgeH)
+  creditX += badgeW + badgeGap
+  ctx.font = creditFont
+  ctx.fillStyle = '#74809d'
+  ctx.fillText(creditAfter, Math.round(creditX), creditBaseline)
+
+  ctx.textAlign = 'center'
   ctx.fillStyle = '#9a835c'
   ctx.font = `600 12px ${LATIN}`
-  ctx.fillText('ASTRAL EXPRESS · ISEE\'S ODYSSEY', W / 2, footY + 80)
+  ctx.fillText('ASTRAL EXPRESS · ISEE\'S ODYSSEY', W / 2, footY + 94)
 
   const blob = await new Promise<Blob>((resolve, reject) => {
     if (!cv.toBlob) {

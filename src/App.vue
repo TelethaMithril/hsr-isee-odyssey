@@ -31,6 +31,7 @@ import StarfieldBg from './components/StarfieldBg.vue'
 import TeamsPanel from './components/TeamsPanel.vue'
 import ToastHost from './components/ToastHost.vue'
 import UiIcon from './components/UiIcon.vue'
+import UpdateAnnouncementModal from './components/UpdateAnnouncementModal.vue'
 
 const appVersion = __APP_VERSION__
 const tab = ref<'pool' | 'teams'>('pool')
@@ -468,7 +469,17 @@ onBeforeUnmount(() => {
         <i></i><UiIcon name="spark" :size="11" /><span>愿此行，终抵群星</span><UiIcon name="spark" :size="11" /><i></i>
       </div>
       <p class="foot-main">《崩坏：星穹铁道》相关素材、角色与游戏内容著作权归米哈游所有。</p>
-      <p class="foot-sub">本工具为配队模拟器，由b站TelethaW制作，仅供交流参考，非商业用途，与米哈游无关 · 配置只保存在你自己的浏览器里</p>
+      <p class="foot-sub">
+        本工具为配队模拟器，由b站<a
+          class="foot-author"
+          href="https://space.bilibili.com/33673482"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="前往 @TelethaW 的哔哩哔哩空间"
+          aria-label="@TelethaW 的哔哩哔哩空间"
+        ><UiIcon name="spark" :size="10" class="foot-author-star" /><span class="foot-author-handle">@TelethaW</span></a
+        >制作，仅供交流参考，非商业用途，与米哈游无关 · 配置只保存在你自己的浏览器里
+      </p>
       <div
         class="roster-status"
         :title="
@@ -497,6 +508,7 @@ onBeforeUnmount(() => {
   <EiModal />
   <PlansModal />
   <OcrModal />
+  <UpdateAnnouncementModal :version="appVersion" />
   <ConfirmDialog />
   <ToastHost />
   <DragGhost />
@@ -1163,6 +1175,127 @@ onBeforeUnmount(() => {
   line-height: 1.8;
   margin-top: 2px;
 }
+/* 页脚作者署名：把 @TelethaW 做成一枚可点击的星金徽记。星芒会呼吸，偶尔有星光掠过；悬停时徽记提亮。 */
+.foot-author {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  margin: 0 2px;
+  padding: 1px 8px 1px 6px;
+  border: 1px solid rgba(232, 197, 134, 0.28);
+  border-radius: 999px;
+  vertical-align: middle;
+  color: var(--gold-bright);
+  background:
+    radial-gradient(100% 160% at 12% 0%, rgba(255, 234, 186, 0.13), transparent 58%),
+    rgba(232, 197, 134, 0.055);
+  box-shadow: inset 0 1px 0 rgba(255, 246, 220, 0.07);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.015em;
+  text-decoration: none;
+  transform: translateY(-0.5px);
+  transition:
+    border-color 0.25s ease,
+    background 0.25s ease,
+    box-shadow 0.25s ease,
+    transform 0.25s ease;
+}
+.foot-author-star,
+.foot-author-handle {
+  position: relative;
+  z-index: 1;
+}
+.foot-author-star {
+  color: var(--gold);
+  filter: drop-shadow(0 0 3px rgba(232, 197, 134, 0.45));
+  animation: foot-author-breathe 3.8s ease-in-out infinite;
+  transition:
+    color 0.25s ease,
+    transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+.foot-author-handle {
+  color: inherit;
+  font-family: inherit;
+  font-weight: 700;
+  letter-spacing: 0.025em;
+  text-shadow: 0 0 10px rgba(232, 197, 134, 0.28);
+  transition: text-shadow 0.25s ease;
+}
+.foot-author::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  top: -40%;
+  bottom: -40%;
+  left: 0;
+  width: 42%;
+  background: linear-gradient(90deg, transparent, rgba(255, 244, 216, 0.28), transparent);
+  pointer-events: none;
+  transform: translateX(-220%) skewX(-20deg);
+  animation: foot-author-sheen 7s ease-in-out infinite;
+}
+.foot-author:hover,
+.foot-author:focus-visible {
+  border-color: rgba(249, 231, 191, 0.58);
+  color: #fff7e4;
+  background:
+    radial-gradient(100% 160% at 12% 0%, rgba(255, 240, 202, 0.2), transparent 58%),
+    rgba(232, 197, 134, 0.11);
+  box-shadow:
+    0 0 16px -7px rgba(232, 197, 134, 0.65),
+    inset 0 1px 0 rgba(255, 246, 220, 0.12);
+  transform: translateY(-1px);
+}
+.foot-author:hover .foot-author-star,
+.foot-author:focus-visible .foot-author-star {
+  color: #fff3d2;
+  /* 四芒星转 45° 才看得出“闪了一下”；90° 会因对称而看不出旋转。 */
+  transform: rotate(45deg) scale(1.18);
+}
+.foot-author:hover .foot-author-handle,
+.foot-author:focus-visible .foot-author-handle {
+  text-shadow: 0 0 12px rgba(249, 231, 191, 0.45);
+}
+.foot-author:focus-visible {
+  outline: 1px solid rgba(249, 231, 191, 0.85);
+  outline-offset: 2px;
+}
+.foot-author:active {
+  transform: translateY(0) scale(0.97);
+}
+@keyframes foot-author-breathe {
+  0%,
+  100% {
+    opacity: 0.78;
+    filter: drop-shadow(0 0 2px rgba(232, 197, 134, 0.25));
+  }
+  50% {
+    opacity: 1;
+    filter: drop-shadow(0 0 5px rgba(232, 197, 134, 0.75));
+  }
+}
+@keyframes foot-author-sheen {
+  0%,
+  78% {
+    opacity: 0;
+    transform: translateX(-220%) skewX(-20deg);
+  }
+  82% {
+    opacity: 1;
+  }
+  96% {
+    opacity: 0.9;
+    transform: translateX(360%) skewX(-20deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(360%) skewX(-20deg);
+  }
+}
 .roster-status {
   margin-top: 10px;
   display: inline-flex;
@@ -1477,8 +1610,14 @@ onBeforeUnmount(() => {
 }
 @media (prefers-reduced-motion: reduce) {
   .brand-mark,
-  .tagline-star {
+  .tagline-star,
+  .foot-author-star,
+  .foot-author::after {
     animation: none;
+  }
+  .foot-author,
+  .foot-author-star {
+    transition: none;
   }
 }
 </style>

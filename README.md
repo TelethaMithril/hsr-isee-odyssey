@@ -1,8 +1,8 @@
 # 我见奇旅 · 配队模拟器
 
-当前版本：**v0.2.0**（页脚同步显示，更新记录见 [CHANGELOG.md](CHANGELOG.md)）
+当前版本：**v0.2.1**（页脚同步显示，更新记录见 [CHANGELOG.md](CHANGELOG.md)）
 
-《崩坏：星穹铁道》的「我见奇旅」八队配队工具，由b站TelethaW制作，Vue 3 + TypeScript + Vite 实现，纯前端，数据只保存在本机浏览器。
+《崩坏：星穹铁道》的「我见奇旅」八队配队工具，由b站@TelethaW制作，Vue 3 + TypeScript + Vite 实现，纯前端，数据只保存在本机浏览器。
 
 ## 功能
 
@@ -16,6 +16,7 @@
 - **形态互斥**：开拓者各形态、三月七的巡猎 / 存护形态视为同一角色，同时只能上阵一个
 - **角色数据在线同步**：浏览器打开页面时自动拉取 `roster.json`，新版本角色 / 头像 / 新命途属性 / 新一期规则无需重新构建前端；离线自动回退缓存或内置数据（见下文）
 - **角色定位数据**：数据层内置「输出 / 辅助 / 生存」三分类（`src/data/roleTags.ts`，每个角色只有一个定位），全部 99 名内置角色已由作者复核。星穹名册、调整阵容 / 选择角色 / 助战弹窗和截图改选角色均支持按定位筛选；新建规则不提供。定位数据不随在线名册覆盖，也不参与编队校验
+- **版本更新公告**：每个新版本首次打开时弹出当次版本号与更新日志，关闭后记住已读版本并静默；换新版本会再次提示。已读记录单独存放在 `hsr_journey_update_seen_v1`，不影响存档、方案与分享数据
 - **截图识别导入**：上传 / 拖入 / 粘贴米游社角色列表截图，本机识别角色、星魂与光锥叠影（五星读罗马数字 I–V，四星及以下与未佩戴记 0），结果标注 已确认 / 待确认 / 未识别，可手动改角色、星魂与叠影 0–5，支持合并 / 覆盖导入（见下文）
 - **方案与分享**：本地方案保存 / 载入 / 删除；一条 `#share=` 链接携带持有、星魂叠影、规则与八队阵容；JSON 配置导入导出。旧存档、旧 JSON、旧分享链接和已保存方案中的 6 队阵容会保留前 6 队并补 2 个空队，之后的分享与导出包含全部 8 队
 - **阵容图导出**：Canvas 生成 3200px 宽八队阵容海报 PNG
@@ -102,7 +103,7 @@
 
 ## 数据存储与多人使用
 
-- 本工具**没有后端、没有账号、没有云同步**。持有角色、星魂 / 光锥叠影、八队阵容、本期规则、已保存方案、名册缓存全部保存在**各自浏览器的 `localStorage`**（键：`hsr_journey_state_v1`、`hsr_journey_plans_v1`、`hsr_journey_roster_cache_v1`），不会上传到服务器。
+- 本工具**没有后端、没有账号、没有云同步**。持有角色、星魂 / 光锥叠影、八队阵容、本期规则、已保存方案、名册缓存全部保存在**各自浏览器的 `localStorage`**（键：`hsr_journey_state_v1`、`hsr_journey_plans_v1`、`hsr_journey_roster_cache_v1`、`hsr_journey_update_seen_v1`），不会上传到服务器。
 - 多人使用时，每个人看到并修改的都是自己浏览器里的数据，互不影响；换浏览器 / 换设备 / 清除站点数据后需要重新录入，可用「方案与分享」的 JSON 导入导出或 `#share=` 链接迁移。
 - 唯一的网络请求：同源读取 `/roster.json`（角色名册在线同步）、`/recog/skins.json`（识别用的时装模板）以及 `/pam/*.png` 帕姆进度条素材。
 - 想离线也能用 / 想完全无第三方请求：用浏览器「安装为应用」或把 `dist/` 放到任意静态服务器。
@@ -174,17 +175,19 @@ src/
   data/characters.ts        内置 99 人底表、响应式角色表 / 命途 / 属性 / 配色、当前周期规则
   data/roleTags.ts          角色三分类定位（输出 / 辅助 / 生存，每个角色一个定位；99 名已由作者复核；未知 id 返回空数组）
   data/roster.ts            在线名册同步：校验、合并、缓存、版本比较、rosterMeta
+  data/releaseNotices.ts    各版本首次打开的更新公告（version 与 package.json v 前缀版本一致）
   types.ts                  类型与常量（SCHEMA = 4，含 knownMaxId）
   lib/rules.ts              判定纯函数（禁选 / 形态互斥 / 星魂取值 / 排序 / cycleMode）
   lib/state.ts              默认状态与 normalizeState（存档 / 导入统一入口，新角色自动并入）
   lib/storage.ts            本地存档、方案、分享载荷编解码
+  lib/releaseNotice.ts      更新公告的已读版本记录（只提示一次，不进入存档）
   lib/ocr.ts                米游社截图识别（卡片检测 / 头像匹配 / 星魂数字 / 光锥叠影 / 模板构建）
   lib/exportImage.ts        Canvas 阵容图
   lib/download.ts           JSON 下载工具
   lib/img.ts                头像加载失败占位辅助
   store.ts                  响应式状态、全部操作、名册同步后状态协调
   composables/              拖拽、提示 / 确认弹窗、视口
-  components/               名册、阵容、各弹窗（含 OcrModal 截图导入）与图标组件
+  components/               名册、阵容、各弹窗（含 OcrModal 截图导入、UpdateAnnouncementModal 更新公告）与图标组件
   styles/                   主题令牌、全局样式、字体声明
 public/
   avatars/                  内置角色头像（0–98）
@@ -195,6 +198,8 @@ public/
 
 
 角色定位的最终数据与来源说明在 `src/data/roleTags.ts`；如需调整定位，请直接修改该文件。
+
+发布新版本时，请更新 `package.json` / `CHANGELOG.md` / `README.md` 的版本，并在 `src/data/releaseNotices.ts` 新增与 `v` 前缀版本号匹配的公告文案。修改界面文案后请重新生成字体子集（见「开发」）。
 
 ## 部署（Cloudflare Pages）
 
@@ -212,4 +217,4 @@ npm run deploy:pages              # 等价于 bash deploy-pages.sh：构建 + wr
 
 ## 声明
 
-《崩坏：星穹铁道》相关素材、角色与游戏内容著作权归米哈游所有。本项目由b站TelethaW制作，仅供交流参考，非商业用途，与米哈游无关。
+《崩坏：星穹铁道》相关素材、角色与游戏内容著作权归米哈游所有。本项目由b站@TelethaW制作，仅供交流参考，非商业用途，与米哈游无关。
