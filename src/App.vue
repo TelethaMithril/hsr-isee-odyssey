@@ -22,6 +22,7 @@ import TeamsPanel from './components/TeamsPanel.vue'
 import ToastHost from './components/ToastHost.vue'
 import UiIcon from './components/UiIcon.vue'
 
+const appVersion = __APP_VERSION__
 const tab = ref<'pool' | 'teams'>('pool')
 const fileInput = ref<HTMLInputElement | null>(null)
 const moreOpen = ref(false)
@@ -107,8 +108,8 @@ watch([pamLeft, pamLine, hopTick, isNarrow], () => scheduleBubble())
 let resizeObs: ResizeObserver | null = null
 
 function setTab(next: 'pool' | 'teams') {
+  // 切换视图保持当前滚动位置，不自动回到顶部
   tab.value = next
-  window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
 function onExport() {
@@ -284,7 +285,7 @@ onBeforeUnmount(() => {
           </svg>
         </div>
         <div class="brand-copy">
-          <div class="brand-eyebrow">HONKAI: STAR RAIL · FAN-MADE TEAM BUILDER</div>
+          <div class="brand-eyebrow">HONKAI: STAR RAIL · ISEE'S ODYSSEY</div>
           <div class="brand-heading">
             <h1 class="brand-title">我见奇旅</h1>
             <span class="brand-sub">配队模拟器</span>
@@ -431,7 +432,7 @@ onBeforeUnmount(() => {
         <i></i><UiIcon name="spark" :size="11" /><span>愿此行，终抵群星</span><UiIcon name="spark" :size="11" /><i></i>
       </div>
       <p class="foot-main">《崩坏：星穹铁道》相关素材、角色与游戏内容著作权归米哈游所有。</p>
-      <p class="foot-sub">本工具为玩家自制配队模拟器，仅供交流参考，非商业用途，与米哈游无关 · 配置只保存在你自己的浏览器里</p>
+      <p class="foot-sub">本工具为配队模拟器，由b站TelethaW制作，仅供交流参考，非商业用途，与米哈游无关 · 配置只保存在你自己的浏览器里</p>
       <div
         class="roster-status"
         :title="
@@ -451,7 +452,7 @@ onBeforeUnmount(() => {
           }}
         </button>
       </div>
-      <p class="foot-latin">ASTRAL EXPRESS · TEAM BUILDER</p>
+      <p class="foot-latin">ASTRAL EXPRESS · ISEE'S ODYSSEY · {{ appVersion }}</p>
     </footer>
   </div>
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
-import { CHARACTERS, ELEMENTS, ELEMENT_COLORS, PATHS, PATH_COLORS, byId } from '../data/characters'
+import { computed, reactive, ref, watch } from 'vue'
+import { CHARACTERS, ELEMENTS, ELEMENT_COLORS, PATHS, PATH_COLORS, byId, rosterCycle } from '../data/characters'
 import { toast } from '../composables/useFeedback'
 import { markImgBroken } from '../lib/img'
 import type { ElementName, PathName } from '../types'
@@ -10,21 +10,52 @@ import GlyphIcon from './GlyphIcon.vue'
 import UiIcon from './UiIcon.vue'
 
 const draft = reactive({
+  name: '',
   banEle: '' as ElementName | '',
   banPath: '' as PathName | '',
   elePass: [] as number[],
   pathPass: [] as number[],
+  lucky: [] as number[],
+  trial: [] as number[],
 })
+const luckyQ = ref('')
+const trialQ = ref('')
+
+/** 草稿规则下是否命中禁用属性 / 命途（不考虑畅行豁免） */
+function rawDraftBan(c: { element: string; path: string }): boolean {
+  return !!((draft.banEle && c.element === draft.banEle) || (draft.banPath && c.path === draft.banPath))
+}
+
+/** 草稿规则下是否「被禁用」：命中禁用属性 / 命途，且不是畅行旅伴 */
+function draftBanned(id: number): boolean {
+  if (draft.elePass.includes(id) || draft.pathPass.includes(id)) return false
+  const c = byId(id)
+  return !!c && rawDraftBan(c)
+}
+
+/** 禁用 / 畅行变化后，把已不再属于「未被禁用角色」的吉运 / 试用选择移除 */
+function prunePicked() {
+  const nextLucky = draft.lucky.filter((id) => !draftBanned(id))
+  if (nextLucky.length !== draft.lucky.length) draft.lucky = nextLucky
+  const nextTrial = draft.trial.filter((id) => !draftBanned(id))
+  if (nextTrial.length !== draft.trial.length) draft.trial = nextTrial
+}
 
 watch(
   () => ui.ruleBuilderOpen,
   (open) => {
     if (!open) return
     const S = state.mode
+    draft.name = S.name || rosterCycle.name
     draft.banEle = S.banEle
     draft.banPath = S.banPath
     draft.elePass = S.banEle ? S.passIds.filter((id) => byId(id)?.element === S.banEle).slice(0, 2) : []
     draft.pathPass = S.banPath ? S.passIds.filter((id) => byId(id)?.path === S.banPath).slice(0, 2) : []
+    // 载入当前规则的吉运 / 试用标记；只保留当前未被禁用的角色
+    draft.lucky = [...new Set(S.luckyIds.filter((id) => !!byId(id)))].filter((id) => !draftBanned(id))
+    draft.trial = [...new Set(S.trial.filter((id) => !!byId(id)))].filter((id) => !draftBanned(id)).slice(0, 4)
+    luckyQ.value = ''
+    trialQ.value = ''
   },
   { immediate: true },
 )
@@ -35,10 +66,29 @@ const eleCandidates = computed(() =>
 const pathCandidates = computed(() =>
   CHARACTERS.filter((c) => c.path === draft.banPath).sort((a, b) => b.rarity - a.rarity || a.id - b.id),
 )
+/** 吉运旅伴：从『未被禁用』的角色中选（畅行旅伴不算被禁用），不限人数 */
+const luckyCandidates = computed(() =>
+  CHARACTERS.filter((c) => !draftBanned(c.id)).sort((a, b) => b.rarity - a.rarity || a.id - b.id),
+)
+const luckyFiltered = computed(() => {
+  const q = luckyQ.value.trim().toLowerCase()
+  if (!q) return luckyCandidates.value
+  return luckyCandidates.value.filter((c) => c.name.toLowerCase().includes(q))
+})
+/** 试用角色：同样从『未被禁用』的角色中选，至多 4 名 */
+const trialFiltered = computed(() => {
+  const q = trialQ.value.trim().toLowerCase()
+  if (!q) return luckyCandidates.value
+  return luckyCandidates.value.filter((c) => c.name.toLowerCase().includes(q))
+})
 
 const passNames = computed(() =>
   [...new Set([...draft.elePass, ...draft.pathPass])].map((id) => byId(id)?.name).filter(Boolean) as string[],
 )
+const luckyNames = computed(() => draft.lucky.map((id) => byId(id)?.name).filter(Boolean) as string[])
+const trialNames = computed(() => draft.trial.map((id) => byId(id)?.name).filter(Boolean) as string[])
+
+const previewName = computed(() => draft.name.trim() || rosterCycle.name)
 
 const previewBan = computed(() => {
   const parts = [
@@ -56,6 +106,7 @@ function chooseEle(el: ElementName) {
     draft.banEle = el
     draft.elePass = []
   }
+  prunePicked()
 }
 function choosePath(p: PathName) {
   if (draft.banPath === p) {
@@ -65,14 +116,17 @@ function choosePath(p: PathName) {
     draft.banPath = p
     draft.pathPass = []
   }
+  prunePicked()
 }
 function clearEle() {
   draft.banEle = ''
   draft.elePass = []
+  prunePicked()
 }
 function clearPath() {
   draft.banPath = ''
   draft.pathPass = []
+  prunePicked()
 }
 
 function togglePass(kind: 'ele' | 'path', id: number) {
@@ -80,6 +134,7 @@ function togglePass(kind: 'ele' | 'path', id: number) {
   const at = arr.indexOf(id)
   if (at >= 0) {
     arr.splice(at, 1)
+    prunePicked()
     return
   }
   if (arr.length >= 2) {
@@ -87,6 +142,26 @@ function togglePass(kind: 'ele' | 'path', id: number) {
     return
   }
   arr.push(id)
+  prunePicked()
+}
+
+function toggleLucky(id: number) {
+  const at = draft.lucky.indexOf(id)
+  if (at >= 0) draft.lucky.splice(at, 1)
+  else draft.lucky.push(id)
+}
+
+function toggleTrial(id: number) {
+  const at = draft.trial.indexOf(id)
+  if (at >= 0) {
+    draft.trial.splice(at, 1)
+    return
+  }
+  if (draft.trial.length >= 4) {
+    toast('试用角色最多选 4 名', 'error')
+    return
+  }
+  draft.trial.push(id)
 }
 
 function resetDraft() {
@@ -94,13 +169,20 @@ function resetDraft() {
   draft.banPath = ''
   draft.elePass = []
   draft.pathPass = []
+  draft.lucky = []
+  draft.trial = []
+  luckyQ.value = ''
+  trialQ.value = ''
 }
 
 function save() {
   applyCustomRule({
+    name: draft.name,
     banEle: draft.banEle,
     banPath: draft.banPath,
     passIds: [...new Set([...draft.elePass, ...draft.pathPass])],
+    luckyIds: [...draft.lucky],
+    trialIds: [...draft.trial],
   })
 }
 
@@ -114,10 +196,29 @@ function close() {
     :open="ui.ruleBuilderOpen"
     title="新建本期规则"
     eyebrow="CUSTOM CYCLE"
-    subtitle="每期禁用 1 个属性 + 1 个命途；可从被禁用的角色中各挑至多 2 名「畅行旅伴」，他们不受禁用限制"
+    subtitle="每期禁用 1 个属性 + 1 个命途；被禁用角色可各挑至多 2 名「畅行旅伴」；另可从未被禁用角色中指定不限人数的「吉运旅伴」与至多 4 名「试用角色」（固定 0+0）"
     width="700px"
     @close="close"
   >
+    <div class="rb-sec rb-name-sec">
+      <div class="rb-head">
+        <span class="rb-title">规则名称</span>
+        <span class="rb-hint">保存后显示在首页规则栏按钮上；最多 16 字</span>
+      </div>
+      <label class="rb-name-field">
+        <UiIcon name="edit" :size="14" />
+        <input
+          v-model="draft.name"
+          type="text"
+          maxlength="16"
+          placeholder="给本期规则起个名字，如：我的 5.1 规则"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <span class="rb-name-count">{{ draft.name.trim().length }}/16</span>
+      </label>
+    </div>
+
     <div class="rb-sec">
       <div class="rb-head">
         <span class="rb-title">禁用属性</span>
@@ -216,17 +317,100 @@ function close() {
       </div>
     </div>
 
+    <div class="rb-sec">
+      <div class="rb-head">
+        <span class="rb-title">吉运旅伴角色</span>
+        <span class="rb-hint">从未被禁用的角色中选，人数不限，可不选；仅加「吉运」标记并置顶名册</span>
+        <span class="rb-count">已选 {{ draft.lucky.length }} 名</span>
+      </div>
+      <div class="rb-lucky-tools">
+        <div class="rb-search">
+          <UiIcon name="search" :size="13" />
+          <input v-model="luckyQ" type="text" placeholder="搜索角色名…" autocomplete="off" spellcheck="false" />
+          <button v-if="luckyQ" class="rb-search-clear" type="button" aria-label="清空搜索" @click="luckyQ = ''">
+            <UiIcon name="close" :size="11" />
+          </button>
+        </div>
+        <span class="rb-pool-note">可选 {{ luckyCandidates.length }} 名</span>
+      </div>
+      <div v-if="!luckyCandidates.length" class="rb-empty">当前没有被禁用以外的角色可选（可先把禁用角色设为畅行旅伴）</div>
+      <div v-else-if="!luckyFiltered.length" class="rb-empty">没有匹配「{{ luckyQ.trim() }}」的角色</div>
+      <div v-else class="rb-pool">
+        <button
+          v-for="c in luckyFiltered"
+          :key="c.id"
+          class="rb-char lucky"
+          :class="{ on: draft.lucky.includes(c.id) }"
+          type="button"
+          :title="`${c.name} · ${c.path}${c.element}`"
+          @click="toggleLucky(c.id)"
+        >
+          <img :src="c.img" :alt="c.name" loading="lazy" draggable="false" @error="markImgBroken" />
+          <span>{{ c.name }}</span>
+          <i v-if="draft.lucky.includes(c.id)" class="rb-check"><UiIcon name="check" :size="10" /></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="rb-sec">
+      <div class="rb-head">
+        <span class="rb-title">试用角色</span>
+        <span class="rb-hint">从未被禁用的角色中选，至多 4 名，可不选；带「试用」标记、固定 0+0 并置顶名册</span>
+        <span class="rb-count">{{ draft.trial.length }}/4</span>
+      </div>
+      <div class="rb-lucky-tools">
+        <div class="rb-search">
+          <UiIcon name="search" :size="13" />
+          <input v-model="trialQ" type="text" placeholder="搜索角色名…" autocomplete="off" spellcheck="false" />
+          <button v-if="trialQ" class="rb-search-clear" type="button" aria-label="清空搜索" @click="trialQ = ''">
+            <UiIcon name="close" :size="11" />
+          </button>
+        </div>
+        <span class="rb-pool-note">可选 {{ luckyCandidates.length }} 名</span>
+      </div>
+      <div v-if="!luckyCandidates.length" class="rb-empty">当前没有被禁用以外的角色可选（可先把禁用角色设为畅行旅伴）</div>
+      <div v-else-if="!trialFiltered.length" class="rb-empty">没有匹配「{{ trialQ.trim() }}」的角色</div>
+      <div v-else class="rb-pool">
+        <button
+          v-for="c in trialFiltered"
+          :key="c.id"
+          class="rb-char trial"
+          :class="{
+            on: draft.trial.includes(c.id),
+            dis: !draft.trial.includes(c.id) && draft.trial.length >= 4,
+          }"
+          type="button"
+          :title="`${c.name} · ${c.path}${c.element}`"
+          @click="toggleTrial(c.id)"
+        >
+          <img :src="c.img" :alt="c.name" loading="lazy" draggable="false" @error="markImgBroken" />
+          <span>{{ c.name }}</span>
+          <i v-if="draft.trial.includes(c.id)" class="rb-check"><UiIcon name="check" :size="10" /></i>
+        </button>
+      </div>
+    </div>
+
     <div class="rb-preview">
       <div class="rb-preview-line">
         <b>规则预览</b>
-        <span>{{ previewBan }}</span>
+        <span>{{ previewName }} · {{ previewBan }}</span>
       </div>
       <div class="rb-preview-line">
         畅行角色（不受禁用限制）：
         <span v-if="passNames.length" class="rb-pass-names">{{ passNames.join('、') }}</span>
         <span v-else class="rb-none">未选择</span>
       </div>
-      <div class="rb-preview-note">保存后会清除原规则带来的试用 / 吉运标记；助战角色保留。</div>
+      <div class="rb-preview-line">
+        吉运角色（名册置顶并带「吉运」标记）：
+        <span v-if="luckyNames.length" class="rb-lucky-names">{{ luckyNames.join('、') }}</span>
+        <span v-else class="rb-none">未选择</span>
+      </div>
+      <div class="rb-preview-line">
+        试用角色（名册置顶、固定 0+0）：
+        <span v-if="trialNames.length" class="rb-trial-names">{{ trialNames.join('、') }}</span>
+        <span v-else class="rb-none">未选择</span>
+      </div>
+      <div class="rb-preview-note">保存后以本页所选的吉运 / 试用为准（原规则标记不保留）；助战角色保留。</div>
     </div>
 
     <template #footer>
@@ -242,6 +426,55 @@ function close() {
 <style scoped>
 .rb-sec {
   margin-bottom: 16px;
+}
+.rb-name-sec {
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.rb-name-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(4, 8, 18, 0.45);
+  color: #8d97b1;
+  cursor: text;
+  transition: border-color 0.18s, color 0.18s;
+}
+.rb-name-field:hover {
+  border-color: rgba(228, 189, 122, 0.35);
+}
+.rb-name-field:focus-within {
+  border-color: rgba(228, 189, 122, 0.62);
+  color: var(--gold);
+}
+.rb-name-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.rb-name-field input::placeholder {
+  color: #6f7a93;
+  font-family: var(--font-sans);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.rb-name-count {
+  flex: none;
+  font-size: 11px;
+  color: #7f89a3;
+  font-variant-numeric: tabular-nums;
 }
 .rb-head {
   display: flex;
@@ -369,6 +602,90 @@ function close() {
 .rb-char.dis {
   opacity: 0.35;
   cursor: not-allowed;
+}
+/* 吉运旅伴：用星金以示与畅行（青绿）区分 */
+.rb-char.lucky.on {
+  border-color: rgba(228, 189, 122, 0.7);
+  background: rgba(228, 189, 122, 0.13);
+  color: var(--gold-bright);
+}
+.rb-char.lucky .rb-check {
+  background: var(--gold);
+  color: #2a1f0a;
+}
+.rb-lucky-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.rb-search {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  background: rgba(4, 8, 18, 0.42);
+  color: #7f89a3;
+}
+.rb-search:focus-within {
+  border-color: rgba(228, 189, 122, 0.5);
+  color: var(--gold);
+}
+.rb-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+}
+.rb-search input::placeholder {
+  color: #6f7a93;
+}
+.rb-search-clear {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: #9aa4bd;
+  background: rgba(255, 255, 255, 0.06);
+  flex: none;
+}
+.rb-search-clear:hover {
+  color: var(--gold-bright);
+  background: rgba(255, 255, 255, 0.1);
+}
+.rb-pool-note {
+  font-size: 11px;
+  color: #7f89a3;
+  white-space: nowrap;
+  flex: none;
+}
+.rb-lucky-names {
+  color: var(--gold-bright);
+  font-weight: 500;
+}
+.rb-trial-names {
+  color: #b5d6ff;
+  font-weight: 500;
+}
+.rb-char.trial.on {
+  border-color: rgba(156, 200, 255, 0.7);
+  background: rgba(156, 200, 255, 0.13);
+  color: #d8eaff;
+}
+.rb-char.trial .rb-check {
+  background: #9cc8ff;
+  color: #0b1c33;
 }
 .rb-check {
   position: absolute;

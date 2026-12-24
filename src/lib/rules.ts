@@ -236,12 +236,13 @@ export function sanitizeForms(teams: number[][]): void {
 }
 
 export function emptyMode(): ModeRules {
-  return { banEle: '', banPath: '', trial: [], passIds: [], luckyIds: [], assist: null }
+  return { name: '', banEle: '', banPath: '', trial: [], passIds: [], luckyIds: [], assist: null }
 }
 
 /** 当前生效周期的规则预设（内置 5.0 或远端名册下发；只含禁用、试用、畅行、吉运，不含助战） */
 export function cycleMode(): ModeRules {
   return {
+    name: rosterCycle.name,
     banEle: rosterCycle.banEle,
     banPath: rosterCycle.banPath,
     trial: [...rosterCycle.trial],

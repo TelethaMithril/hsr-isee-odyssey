@@ -29,6 +29,8 @@ export type OwnedMap = Record<number, OwnedEntry>
 export type Assist = { id: number; e: number; s: number }
 
 export interface ModeRules {
+  /** 自定义规则名；为空 / 缺省时按当前周期官方名展示 */
+  name?: string
   banEle: ElementName | ''
   banPath: PathName | ''
   trial: number[]

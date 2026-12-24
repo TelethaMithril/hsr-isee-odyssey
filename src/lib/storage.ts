@@ -29,6 +29,7 @@ export function encodeSharePayload(name: string, s: AppState): string {
     }),
     t: s.teams.map((t) => t.slice(0, 4)),
     m: {
+      nm: s.mode.name ?? '',
       be: s.mode.banEle,
       bp: s.mode.banPath,
       tr: s.mode.trial,
@@ -73,6 +74,7 @@ export function decodeSharePayload(code: string): ShareData {
     knownMaxId: obj.k,
     knownTrial: obj.kt,
     mode: {
+      name: m.nm,
       banEle: m.be,
       banPath: m.bp,
       trial: m.tr,

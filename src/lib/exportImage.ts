@@ -148,7 +148,7 @@ export async function exportTeamsImage(state: AppState): Promise<void> {
   } catch {
     /* ignore */
   }
-  ctx.fillText('HONKAI: STAR RAIL · FAN-MADE TEAM BUILDER', PAD, PAD + 4)
+  ctx.fillText('HONKAI: STAR RAIL · ISEE\'S ODYSSEY', PAD, PAD + 4)
   try {
     ;(ctx as unknown as { letterSpacing: string }).letterSpacing = '0px'
   } catch {
@@ -358,10 +358,10 @@ export async function exportTeamsImage(state: AppState): Promise<void> {
   ctx.textAlign = 'center'
   ctx.fillStyle = '#74809d'
   ctx.font = `500 15px ${SANS}`
-  ctx.fillText('由「我见奇旅 · 配队模拟器」生成 · 玩家自制 · 非商业用途 · 角色素材版权归米哈游所有', W / 2, footY + 58)
+  ctx.fillText('由「我见奇旅 · 配队模拟器」生成 · 由b站TelethaW制作 · 非商业用途 · 角色素材版权归米哈游所有', W / 2, footY + 58)
   ctx.fillStyle = '#9a835c'
   ctx.font = `600 12px ${LATIN}`
-  ctx.fillText('ASTRAL EXPRESS · TEAM BUILDER', W / 2, footY + 80)
+  ctx.fillText('ASTRAL EXPRESS · ISEE\'S ODYSSEY', W / 2, footY + 80)
 
   const blob = await new Promise<Blob>((resolve, reject) => {
     if (!cv.toBlob) {

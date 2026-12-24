@@ -72,6 +72,10 @@ function normMode(raw: unknown): ModeRules {
   const m = emptyMode()
   if (!raw || typeof raw !== 'object') return m
   const src = raw as Record<string, unknown>
+  if (typeof src.name === 'string') {
+    const nm = src.name.trim().slice(0, 16)
+    if (nm) m.name = nm
+  }
   if (isEle(src.banEle)) m.banEle = src.banEle as string
   if (isPath(src.banPath)) m.banPath = src.banPath as string
   const ids = (a: unknown): number[] =>

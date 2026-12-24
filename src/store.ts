@@ -35,8 +35,6 @@ export interface PickerState {
 }
 
 export const ui = reactive({
-  /** 本期规则默认收起：只保留摘要行，需要时点「编辑规则」展开 */
-  rulesOpen: false,
   picker: { open: false, mode: 'slot', ti: 0, si: 0, initial: [] } as PickerState,
   eiId: null as number | null,
   eiTarget: 'auto' as EiTarget,
@@ -208,25 +206,8 @@ export function setEi(id: number, e: number, s: number, target: EiTarget = 'auto
 
 /* ---------- 本期规则 ---------- */
 
-export function toggleBanEle(v: ElementName) {
-  state.mode.banEle = state.mode.banEle === v ? '' : v
-}
-
-export function toggleBanPath(v: PathName) {
-  state.mode.banPath = state.mode.banPath === v ? '' : v
-}
-
-export function clearBanEle() {
-  state.mode.banEle = ''
-}
-
-export function clearBanPath() {
-  state.mode.banPath = ''
-}
-
 export function applyCyclePreset() {
   state.mode = { ...cycleMode(), assist: state.mode.assist }
-  ui.rulesOpen = true
   toast(`已套用「${rosterCycle.name}」`, 'ok')
 }
 
@@ -248,6 +229,7 @@ function modeFollowsCycle(): boolean {
   const m = state.mode
   const c = rosterCycle
   return (
+    (!m.name || m.name === c.name) &&
     m.banEle === c.banEle &&
     m.banPath === c.banPath &&
     sameIdSet(m.trial, c.trial) &&
@@ -285,16 +267,40 @@ export function openRuleBuilder() {
   ui.ruleBuilderOpen = true
 }
 
-export function applyCustomRule(draft: { banEle: ElementName | ''; banPath: PathName | ''; passIds: number[] }) {
+export function applyCustomRule(draft: {
+  name: string
+  banEle: ElementName | ''
+  banPath: PathName | ''
+  passIds: number[]
+  luckyIds: number[]
+  trialIds: number[]
+}) {
   const pass = [...new Set(draft.passIds.filter((id) => !!byId(id)))]
+  const passSet = new Set(pass)
+  // 吉运 / 试用只从未被禁用的角色中生效（命中禁用属性 / 命途且不在畅行名单里的会被剔除）
+  const unbanned = (id: number): boolean => {
+    const c = byId(id)
+    if (!c) return false
+    if (passSet.has(id)) return true
+    return !((draft.banEle && c.element === draft.banEle) || (draft.banPath && c.path === draft.banPath))
+  }
+  const lucky = [...new Set(draft.luckyIds)].filter(unbanned)
+  const trial = [...new Set(draft.trialIds)].filter(unbanned).slice(0, 4)
+  const ruleName = draft.name.trim().slice(0, 16) || rosterCycle.name
+  state.mode.name = ruleName
   state.mode.banEle = draft.banEle
   state.mode.banPath = draft.banPath
   state.mode.passIds = pass
-  state.mode.trial = []
-  state.mode.luckyIds = []
+  state.mode.trial = trial
+  state.mode.luckyIds = lucky
   ui.ruleBuilderOpen = false
   const bits = [draft.banEle ? `属性「${draft.banEle}」` : '', draft.banPath ? `命途「${draft.banPath}」` : ''].filter(Boolean)
-  toast(`已应用新规则：${bits.length ? '禁用 ' + bits.join(' + ') : '不禁用'}${pass.length ? ` · 畅行 ${pass.length} 名` : ''}`, 'ok')
+  toast(
+    `已应用「${ruleName}」：${bits.length ? '禁用 ' + bits.join(' + ') : '不禁用'}${pass.length ? ` · 畅行 ${pass.length} 名` : ''}${
+      lucky.length ? ` · 吉运 ${lucky.length} 名` : ''
+    }${trial.length ? ` · 试用 ${trial.length} 名` : ''}`,
+    'ok',
+  )
 }
 
 /* ---------- 助战 ---------- */
